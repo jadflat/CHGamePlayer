@@ -73,9 +73,32 @@ final class Cart {
         } catch (IOException | RuntimeException e) {
             return null;
         }
+        if (head[0] == 'P' && head[1] == 'K') { Cart p = pkg(cr, uri); return p == null || p.title.isEmpty() ? null : p.title; }
         if (head[0] != 'C' || head[1] != 'H' || head[2] != 'G' || head[3] != '1') return null;
         String t = text(head, 0x20, 32);
         return t.isEmpty() ? null : t;
+    }
+
+    /** A .chgame package (zip): its info.json names the first game; no picture, no card files listed. */
+    private static Cart pkg(ContentResolver cr, Uri uri) {
+        try (InputStream in = cr.openInputStream(uri); java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(in)) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (!e.getName().equals("info.json")) continue;
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[8192];
+                for (int r; (r = z.read(b)) > 0 && o.size() < (1 << 20); ) o.write(b, 0, r);
+                JSONObject j = new JSONObject(o.toString("UTF-8"));
+                org.json.JSONArray gs = j.optJSONArray("games");
+                JSONObject g = gs != null && gs.length() > 0 ? gs.optJSONObject(0) : null;
+                if (g == null) g = j;
+                String t = g.optString("title", j.optString("title", "")), a = g.optString("author", j.optString("author", ""));
+                Cart c = new Cart(t, a.length() > 16 ? a.substring(0, 16) : a, g.optString("version", j.optString("version", "")), null, a, null, null);
+                c.description = g.optString("description", null);
+                c.license = g.optString("license", null);
+                return c;
+            }
+        } catch (Exception e) { }
+        return null;
     }
 
     /** Reads the header and the picture; null if this is not a CHG file. */
@@ -88,6 +111,7 @@ final class Cart {
         } catch (IOException | RuntimeException e) {
             return null;
         }
+        if (n > 4 && head[0] == 'P' && head[1] == 'K') return pkg(cr, uri);
         if (n < HEADER || head[0] != 'C' || head[1] != 'H' || head[2] != 'G' || head[3] != '1') return null;
         String title = text(head, 0x20, 32), author = text(head, 0x40, 16), version = text(head, 0x50, 16);
         String fullAuthor = null, from = null, porter = null;

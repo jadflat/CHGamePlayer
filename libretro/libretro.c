@@ -28,10 +28,11 @@
 #include "libretro.h"
 #include "machine.h"
 #include "loader.h"
+#include "board.h"
 #include "audio.h"
 #include "sdcard.h"
 
-#define CORE_VERSION    "0.9"
+#define CORE_VERSION    "0.10"
 #define AUDIO_RATE      48000
 #define FPS             60
 #define FRAME_CYCLES    (CHG_HCLK / FPS)
@@ -280,7 +281,7 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
     memset(info, 0, sizeof *info);
     info->library_name     = "CHGame";
     info->library_version  = CORE_VERSION;
-    info->valid_extensions = "chg|bin|hex|elf";
+    info->valid_extensions = "chg|chgame|bin|hex|elf";
     info->need_fullpath    = true;      /* the emulator's loader reads the file itself */
     info->block_extract    = false;
 }
@@ -572,11 +573,22 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
         }
     }
 
+    /* a raw .bin/.hex has no board of its own: Rev0, as before the boards existed; a .CHG
+       or .chgame names its board (a cart runs on the newest board it has a binary for) */
+    chg_board_fallback = chg_board_find("rev0");
+    chg_cart_sd_folder = folder_card ? sd_path : NULL;      /* a .chgame's card files land in the card folder */
     if (!chg_load_program(&m, game->path, err, sizeof err)) {
         core_log(RETRO_LOG_ERROR, "%s: %s", game->path, err);
         sdcard_close(m.sd);
         m.sd = NULL;
         return false;
+    }
+
+    if (m.sd && chg_cart_sd_written > 0) {
+        /* the cart's files changed the folder: read the card in again */
+        sdcard_close(m.sd);
+        m.sd = sdcard_open(sd_path, 0, err, sizeof err);
+        if (!m.sd) core_log(RETRO_LOG_WARN, "SD card %s: %s", sd_path, err);
     }
 
     /* the flash pages a game writes: <save>/<game>.sav, the emulator's own format */

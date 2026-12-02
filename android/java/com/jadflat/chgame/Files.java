@@ -59,7 +59,7 @@ final class Files {
     }
 
     static boolean isGame(String name) {
-        return name.toLowerCase(Locale.ROOT).endsWith(".chg");
+        return name.toLowerCase(Locale.ROOT).endsWith(".chg") || name.toLowerCase(Locale.ROOT).endsWith(".chgame");
     }
 
     /** The folder saved under pref ("tree": the games folder, "mediaTree": ES-DE media) if this app may still use it:
@@ -465,7 +465,7 @@ final class Files {
             java.io.BufferedInputStream in = new java.io.BufferedInputStream(raw, 1 << 16);
             in.mark(4);
             byte[] head = new byte[4];
-            if (readUpTo(in, head) != 4 || head[0] != 'C' || head[1] != 'H' || head[2] != 'G' || head[3] != '1')
+            if (readUpTo(in, head) != 4 || !(head[0] == 'P' && head[1] == 'K' || head[0] == 'C' && head[1] == 'H' && head[2] == 'G' && head[3] == '1'))
                 throw new NotAGame("not a CHGame game: " + name);
             in.reset();
             writeReplacing(in, f, null, MAX_FILE, 0, false);      /* copied again on every run: no fsync */
